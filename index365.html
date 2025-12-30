@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>365天幸運儲蓄計畫 (50-300版)</title>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --soft-blue: #e3f2fd;
+            --main-blue: #90caf9;
+            --deep-blue: #1e88e5;
+            --lucky-gold: #ffd700;
+            --bg: #f8fbff;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            margin: 0; padding: 0; color: #445;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .header-sticky {
+            position: sticky; top: 0; background: white; z-index: 100;
+            padding: 15px; box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+            border-bottom: 1px solid var(--soft-blue);
+        }
+
+        .header-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .header-top h1 { margin: 0; font-size: 1.3em; color: var(--deep-blue); }
+
+        .mute-btn {
+            background: var(--soft-blue); border: none; padding: 5px 12px;
+            border-radius: 10px; font-size: 1.1em; cursor: pointer;
+        }
+
+        .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+        .stat-box { background: var(--bg); padding: 8px; border-radius: 12px; text-align: center; border: 1px solid var(--soft-blue); }
+        .stat-box small { display: block; color: #889; font-size: 0.7em; }
+        .stat-box span { font-size: 1em; font-weight: bold; color: var(--deep-blue); }
+
+        #quote-display {
+            background: white; margin: 15px; padding: 15px; border-radius: 15px;
+            font-size: 0.95em; color: #567; line-height: 1.5; text-align: center;
+            border: 1px solid var(--soft-blue); min-height: 45px;
+            display: flex; align-items: center; justify-content: center;
+        }
+
+        .grid-container { padding: 0 15px 120px 15px; }
+        .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+        @media (min-width: 600px) { .grid { grid-template-columns: repeat(8, 1fr); } }
+
+        .cell {
+            background: white; border: 2px solid var(--main-blue);
+            border-radius: 16px; padding: 15px 5px;
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; cursor: pointer;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.03); transition: all 0.2s;
+        }
+
+        .cell .day-num { font-size: 0.65em; color: #99a; margin-bottom: 4px; font-weight: bold; }
+        .cell .amount { font-size: 1em; font-weight: 800; color: var(--deep-blue); }
+
+        .cell.checked {
+            background: var(--deep-blue); border-color: var(--deep-blue); color: white !important;
+            box-shadow: 0 4px 10px rgba(30, 136, 229, 0.4);
+        }
+        .cell.checked .day-num, .cell.checked .amount { color: white; }
+
+        #modal {
+            display: none; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: white; padding: 30px; border-radius: 25px; z-index: 1000;
+            text-align: center; width: 80%; max-width: 300px; box-shadow: 0 10px 50px rgba(0,0,0,0.3);
+        }
+        .overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 999; }
+        .reset-btn { margin: 30px auto; display: block; border: none; background: none; color: #ccc; font-size: 0.8em; }
+    </style>
+</head>
+<body>
+
+<audio id="coinSfx" src="https://assets.mixkit.co/active_storage/sfx/2019/2019-preview.mp3"></audio>
+<audio id="winSfx" src="https://assets.mixkit.co/active_storage/sfx/1435/1435-preview.mp3"></audio>
+
+<div class="overlay" id="overlay"></div>
+<div id="modal">
+    <h2 style="color:var(--lucky-gold)">💰 幸運達成！</h2>
+    <p id="milestone-msg"></p>
+    <button onclick="closeModal()" style="background:var(--deep-blue); color:white; border:none; padding:12px 30px; border-radius:12px; width:100%">收下好運 ✨</button>
+</div>
+
+<div class="header-sticky">
+    <div class="header-top">
+        <h1>💎 365天金幣計畫</h1>
+        <button class="mute-btn" id="mute-btn" onclick="toggleMute()">🔊</button>
+    </div>
+    <div class="stats">
+        <div class="stat-box"><small>累積金額</small><span id="total-money">$ 0</span></div>
+        <div class="stat-box"><small>已存天數</small><span id="total-days">0</span></div>
+        <div class="stat-box"><small>達成率</small><span id="percent">0%</span></div>
+    </div>
+</div>
+
+<div id="quote-display">點擊格子，開啟一整年的好手氣 💰</div>
+
+<div class="grid-container">
+    <div class="grid" id="grid"></div>
+    <button class="reset-btn" onclick="reset()">重置一整年計畫</button>
+</div>
+
+<script>
+    const quotes = [
+        "你值得擁有所有美好的事物，包括這筆存款帶來的自由。",
+        "今天的自律，是為了明天能隨心所欲地說『好』。",
+        "幸運小撇步：今天對鏡子裡的自己微笑，好事即將發生。",
+        "每一塊錢都是你未來的底氣，聽這聲音多悅耳！",
+        "未來的你，一定會感謝現在這個閃閃發光的自己。",
+        "每一天存下一點錢，都是在對未來溫柔的表白。",
+        "所有的幸運，都是累積已久的善良與努力。"
+    ];
+
+    const milestones = {
+        10: "初試啼聲！10 天的堅持非常了不起！",
+        50: "50 天達成！你正在建立穩固的財富地基。",
+        100: "百日慶祝！你的毅力已經超越了大多數人。",
+        200: "200 天突破！你已經具備掌控生活的能力了。",
+        365: "🎉 奇蹟達成！恭喜你完成了一整年的儲蓄壯舉！"
+    };
+
+    let isMuted = false;
+    const coinSfx = document.getElementById('coinSfx');
+    const winSfx = document.getElementById('winSfx');
+
+    // 天數 365，金額範圍 50 - 300
+    let amountPool = JSON.parse(localStorage.getItem('SAVINGS_365_300_POOL'));
+    if (!amountPool) {
+        amountPool = Array.from({length: 365}, () => Math.floor(Math.random() * (300 - 50 + 1)) + 50);
+        localStorage.setItem('SAVINGS_365_300_POOL', JSON.stringify(amountPool));
+    }
+
+    let savedIndices = JSON.parse(localStorage.getItem('SAVINGS_365_300_SAVED')) || [];
+
+    function playSfx(type) {
+        if (isMuted) return;
+        if (type === 'coin') {
+            coinSfx.currentTime = 0;
+            coinSfx.play().catch(()=>{});
+        } else {
+            winSfx.currentTime = 0;
+            winSfx.play().catch(()=>{});
+        }
+    }
+
+    function toggleMute() {
+        isMuted = !isMuted;
+        document.getElementById('mute-btn').innerText = isMuted ? '🔇' : '🔊';
+    }
+
+    function render() {
+        const grid = document.getElementById('grid');
+        grid.innerHTML = '';
+        let total = 0;
+
+        amountPool.forEach((amt, index) => {
+            const isSaved = savedIndices.includes(index);
+            const cell = document.createElement('div');
+            cell.className = `cell ${isSaved ? 'checked' : ''}`;
+            cell.innerHTML = `<div class="day-num">DAY ${index + 1}</div><div class="amount">$${amt}</div>`;
+            if (isSaved) total += amt;
+            cell.onclick = () => toggle(index);
+            grid.appendChild(cell);
+        });
+
+        document.getElementById('total-money').innerText = `$${total.toLocaleString()}`;
+        document.getElementById('total-days').innerText = savedIndices.length;
+        document.getElementById('percent').innerText = `${((savedIndices.length/365)*100).toFixed(0)}%`;
+    }
+
+    function toggle(index) {
+        const idx = savedIndices.indexOf(index);
+        if (idx > -1) {
+            savedIndices.splice(idx, 1);
+        } else {
+            savedIndices.push(index);
+            playSfx('coin');
+            checkMilestone(savedIndices.length);
+            const q = quotes[Math.floor(Math.random() * quotes.length)];
+            document.getElementById('quote-display').innerText = "✨ " + q;
+            if (window.navigator.vibrate) window.navigator.vibrate(20);
+        }
+        localStorage.setItem('SAVINGS_365_300_SAVED', JSON.stringify(savedIndices));
+        render();
+    }
+
+    function checkMilestone(count) {
+        if (milestones[count]) {
+            setTimeout(() => playSfx('win'), 200);
+            confetti({ particleCount: 150, spread: 70, origin: { y: 0.8 } });
+            document.getElementById('milestone-msg').innerText = milestones[count];
+            document.getElementById('modal').style.display = 'block';
+            document.getElementById('overlay').style.display = 'block';
+        }
+    }
+
+    function closeModal() {
+        document.getElementById('modal').style.display = 'none';
+        document.getElementById('overlay').style.display = 'none';
+    }
+
+    function reset() {
+        if (confirm("確定要重置 365 天計畫並重新生成金額嗎？")) {
+            localStorage.clear();
+            location.reload();
+        }
+    }
+
+    render();
+</script>
+
+</body>
+</html>
